@@ -189,10 +189,33 @@ def enter_vtu_diary(
                 )
                 return False, log_msg
 
+            login_resp_data = {}
+            def handle_resp(response):
+                if "auth/login" in response.url:
+                    try:
+                        login_resp_data["body"] = response.text()
+                        login_resp_data["status"] = response.status
+                    except Exception:
+                        pass
+            page.on("response", handle_resp)
+
             page.locator('input[placeholder*="email"]').first.fill(email)
             page.locator('input[type="password"]').first.fill(password)
             page.locator('button:has-text("Sign In")').first.click()
             page.wait_for_timeout(4000)
+
+            resp_body = login_resp_data.get("body", "")
+            if "ACCOUNT_MIGRATION_IN_PROGRESS" in resp_body or "upgraded" in resp_body:
+                browser.close()
+                msg = "VTU Portal notice: Student user accounts are currently being upgraded/migrated on VTU servers. Staged diary entries are safe and will be submitted once VTU migration completes."
+                print(f"\nℹ️ [VTU MIGRATION] {msg}")
+                log_entry(
+                    task_id="vtu-portal-diary-entry",
+                    action="vtu_diary_entry",
+                    result="MIGRATION: Student account migration in progress on VTU servers.",
+                    approved_by="auto-30min" if not dry_run else "dry-run",
+                )
+                return False, msg
 
             if "sign-in" in page.url:
                 browser.close()
